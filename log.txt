@@ -1,0 +1,2 @@
+latest 20261205160000 immed 20261205163000 need 1 partial 0 fetch now 1
+done 2026-12-05T16:30:00Z immed {12: 0, 24: 0, 48: 0} max mm {12: 14.6, 24: 14.7, 48: 14.7} unknown [] failed 0 11 s
