@@ -2433,7 +2433,7 @@ function newDataWatch(v0){ if(!v0||newDataWatch.on) return; newDataWatch.on=true
       const b=document.createElement('div'); b.id='newData'; b.setAttribute('role','status'); b.style.cssText='position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2500;background:#1e3a2f;color:#fff;padding:8px 10px 8px 14px;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.35);font-size:14px;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px)';
       b.innerHTML='<span>新しい衛星データがあります</span><button type="button" class="btn small" data-k="go">読み直す</button><button type="button" class="btn small" data-k="x" aria-label="閉じる">×</button>';
       b.querySelector('[data-k=go]').onclick=()=>location.reload(); b.querySelector('[data-k=x]').onclick=()=>b.remove(); document.body.appendChild(b); }).catch(()=>{}); }); }
-document.getElementById('btnClear').onclick=()=>{ selected=[]; if(window.__ote) window.__ote.clearAll(); refresh(); };   // 選んだ圃場と、重ねているお手本を、まとめて外す（お手本の登録は残る）
+document.getElementById('btnClear').onclick=()=>{ selected=[]; if(window.__ote) window.__ote.clearAll(); refresh(); buildPxDates(); };   // 日付の一覧も、選んでいないときの一覧にもどす（2026-12-06 点検）   // 選んだ圃場と、重ねているお手本を、まとめて外す（お手本の登録は残る）
 
 // ---------- map coloring ----------
 function buildColorDates(){
@@ -2556,7 +2556,9 @@ function pxMerge(a,o,year){
   return {m:{...gm,dates:rows.map(r=>r[0]),window:win},g}; }
 function pxLoad(cell,year,old){ const base=old&&!pxOnSite(year)?PXARC:DATA, key=(base===DATA?'':'a|')+cell+'|'+year;   // old=true のときだけ、古い年を置き場から読む（マイ圃場の年度）
   const ce=index&&index.cells&&index.cells.find(x=>x.id===cell), oy=base===DATA&&!!ce&&Array.isArray(ce.pxo)&&ce.pxo.includes(+year);   // pxo があるセルと年は index.json の pxo（ないファイルは取りに行かない）。古い年の置き場（px-archive）は作期の分だけ
-  return cacheP(pxCache,key,()=>Promise.all([pxOne(base,cell,'px_'+year),oy?pxOne(base,cell,'pxo_'+year):null]).then(([a,o])=>pxMerge(a,o,year))); }
+  const t=new Date(), sy=(t.getMonth()>4||(t.getMonth()===4&&t.getDate()>=10))?t.getFullYear():t.getFullYear()-1, pxHere=base!==DATA||(pxOnSite(year)&&+year<=sy);   // 公開サイトにない年（古い年・まだ始まっていない今年の作期）の px は取りに行かない（2026-12-06 点検: 404 がたくさん出ていた）
+  if(!pxHere&&!oy) return Promise.resolve(null);
+  return cacheP(pxCache,key,()=>Promise.all([pxHere?pxOne(base,cell,'px_'+year):null,oy?pxOne(base,cell,'pxo_'+year):null]).then(([a,o])=>pxMerge(a,o,year))); }
 function relColor(t){ t=Math.max(-1,Math.min(1,t)); const a=t<0?[160,82,45]:[11,107,30], b=[245,230,99], u=Math.abs(t); return b.map((c,k)=>Math.round(c+(a[k]-c)*u)); }
 function rgbOf(css){ if(css[0]==='#'){ const h=css.length===4?[...css.slice(1)].map(c=>c+c).join(''):css.slice(1); return [0,2,4].map(i=>parseInt(h.slice(i,i+2),16)); } return css.match(/\d+/g).slice(0,3).map(Number); }
 function inRing(ring,x,y){ let ins=false; for(let i=0,j=ring.length-1;i<ring.length;j=i++){ const [xi,yi]=ring[i],[xj,yj]=ring[j]; if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi) ins=!ins; } return ins; }
@@ -2770,7 +2772,7 @@ function trLoad(cell){ vigStatsLoad();
   return cacheP(trCache,cell,st=>{ const opt=u=>fetchJ(u).catch(()=>{ st.bad=true; return null; }), hp=histLoad(cell), cp=csLoad(cell);
     return Promise.all([fetchJ(`${DATA}cells/${cell}/trend.json`),opt(`${DATA}cells/${cell}/spring.json`),hp,cp,opt(`${DATA}cells/${cell}/vig.json`)]).then(async([m,sj,hj,cs,vg])=>{ if(hp.failed||cp.failed) st.bad=true;
     if(!m) return vg?{m:{p:{},layers:[]},g:null,sj,hj,cs,vg,bad:st.bad}:null; if(!m.layers.length) return {m,g:null,sj,hj,cs,vg,bad:st.bad};
-    const img=new Image(); img.crossOrigin='anonymous'; img.src=`${DATA}cells/${cell}/trend.png`;   // 開発版は別の住所から読むので、画素を読むには crossOrigin が要る await img.decode();
+    const img=new Image(); img.crossOrigin='anonymous'; img.src=`${DATA}cells/${cell}/trend.png`; await img.decode();   // 開発版は別の住所から読むので、画素を読むには crossOrigin が要る（2026-12-06 点検: await が説明の中に入っていて、読み終わる前に画素を読んでいた）
     const c=document.createElement('canvas'); c.width=img.width; c.height=img.height; const x=c.getContext('2d',{willReadFrequently:true}); x.drawImage(img,0,0);
     const d=x.getImageData(0,0,c.width,c.height).data, g=new Uint8Array(c.width*c.height); for(let i=0;i<g.length;i++) g[i]=d[i*4];
     return {m,g,sj,hj,cs,vg,bad:st.bad}; }); }); }
@@ -3013,14 +3015,15 @@ async function renderBulk(gen,mode,note){   // 選んでいない、見えてい
   if(px&&gen===pxGen) syncNoData(noPhoto);
 }
 let toLatest=false;   // 追肥マップに切りかえたときは最新の日にする
+let bpdGen=0;   // buildPxDates の回の番号（あとから始めた回だけが一覧を書く。2026-12-06 点検）
 async function buildPxDates(){   // 圃場内モードでは、選んだ圃場の画素がある日だけを並べる
-  const sel=document.getElementById('colorDate'), keep=toLatest?'':sel.value; toLatest=false;
+  const g=++bpdGen, sel=document.getElementById('colorDate'), keep=toLatest?'':sel.value; toLatest=false;
   const noDate=isTrend(fillMode())||fillMode()==='plan'||fillMode()==='gp'||fillMode()==='elev'||fillMode()==='elevr';   // 生育予測は日付によらない
   document.getElementById('dateCtl').style.display=noDate?'none':'inline-flex'; document.getElementById('cloudNote').hidden=noDate;
   if(noDate){ paintMap(); return; }
   if(!selected.length||fillMode()==='lai'){ buildColorDates(); if([...sel.options].some(o=>o.value===keep)) sel.value=keep; paintMap(); return; }   // LAI は圃場ごとの値なので、いつもの日付の一覧
   const Y=seasonYear(), ds=new Set(), cn=cnOn(), Yc=new Date(Date.now()+9*36e5).getUTCFullYear(), ys=Yc>Y?[Y-1,Y,Yc]:[Y-1,Y];   // 1月〜5月上旬は、今年の作期の外の分（pxo）も
-  for(const s of selected){ const c=parcels[s.pid]?.cell; if(!c) continue; for(const y of ys){ const r=await pxLoad(c,y); if(r) r.m.dates.forEach(x=>{ if(!excluded.has(x)&&!(cn&&cnBad(c,x))) ds.add(x); }); }
+  for(const s of selected.slice()){ const c=parcels[s.pid]?.cell; if(!c) continue; for(const y of ys){ const r=await pxLoad(c,y); if(g!==bpdGen) return; if(r) r.m.dates.forEach(x=>{ if(!excluded.has(x)&&!(cn&&cnBad(c,x))) ds.add(x); }); }
     for(const x of cleanOf(s.pid).by.keys()) if(!pxDay(x)) ds.add(x); }   // 5/10〜9/30 のほかの日も（圃場ごとの平均で塗る。2026-11-25）   // もやの日（除外している日）・近くがほぼ雲の日は出さない
   const list=[...ds].sort().reverse(); if(!list.length){ buildColorDates(); paintMap(); return; }
   sel.innerHTML=''; for(const x of list){ const o=document.createElement('option'); o.value=x; o.textContent=x; sel.appendChild(o); }
