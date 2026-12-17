@@ -941,8 +941,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
   details{margin-top:10px;border-top:1px solid var(--line);padding-top:6px} summary{cursor:pointer;color:var(--ink2);font-size:15px}
   .status{font-size:14px;color:var(--warn);min-height:1.2em;margin:4px 0} .status:empty{display:none}
   .excl label{display:flex;gap:8px;align-items:flex-start;font-size:14.5px;padding:2px 0} .excl .why{font-size:13px;color:var(--warn)}
-  .mapnote{margin:14px 0 8px;padding:9px 12px 10px;border:1px solid var(--line);border-radius:8px;background:#fbfcfa} .mapnote h3{margin:0 0 4px;font-size:15px} .mapnote dl{margin:0} .mapnote dt{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700;margin-top:7px} .mapnote dd{margin:2px 0 0;font-size:13.5px;line-height:1.6;color:var(--ink2)}
-  .mapnote i{width:22px;height:14px;border-radius:2px;flex:none} .mapnote .ht{background:repeating-linear-gradient(135deg,#7fc41c 0 4px,#e3f2c9 4px 6px)} .mapnote .hd{background:#8d959b} .mapnote .fl{background:#7fc41c}
+  .mapnote{margin:14px 0 8px;padding:9px 12px 10px;border:1px solid var(--line);border-radius:8px;background:#fbfcfa} .mapnote dl{margin:0} .mapnote dt{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700} .mapnote dd{margin:2px 0 0;font-size:13.5px;line-height:1.6;color:var(--ink2)}
+  .mapnote i{width:22px;height:14px;border-radius:2px;flex:none} .mapnote .ht{background:repeating-linear-gradient(135deg,#7fc41c 0 4px,#e3f2c9 4px 6px)}
   .foot .disc{margin-top:6px;padding:6px 8px;border-radius:6px;background:rgba(0,0,0,.05);font-size:12px;line-height:1.55}
   .foot{font-size:12.5px;color:#888;margin-top:14px}
   .pbig{font-size:16px;font-weight:700;margin:2px 0 4px} .pratio{width:auto} .pratio input{width:5.5em;font-size:15px;margin-right:3px} .pratio td{padding:3px 6px 3px 0} .psum{width:auto;margin:6px 0} .ptab .rc{font-size:11.5px;color:#fff;background:#2f7d4f;border-radius:3px;padding:0 3px} .ptab input.pv-p,.ptab input.pv-h{width:4.2em;font-size:13.5px} details.pset{margin-top:4px}
@@ -1267,7 +1267,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       <div class="excl" id="excl"></div>
       <div class="ctl"><select id="addExcl"></select><button class="btn small" id="btnAddExcl">この日を除外</button></div>
     </div>
-    <div class="mapnote" id="mapNote"></div>   <!-- 地図の斜線・灰色の説明。どの表示モード・どの拡大でも、いつも出しておく -->
+    <div class="mapnote" id="mapNote"></div>   <!-- 縁の斜線の説明。どの表示モード・どの拡大でも、いつも出しておく -->
     <div class="meta" id="meta"></div>   <!-- 区画の数・最新の撮影日は、出典のすぐ上に（2026-11-07 利用者の指示。上の段は、題字とボタンだけにして大きく） -->
     <div class="foot" id="foot"></div>
   </aside>
@@ -2543,7 +2543,7 @@ const CanvasOverlay=L.ImageOverlay.extend({
 function ovDraw(key,fn){   // 描いた絵と結果を覚えておき、同じ田・表示モード・日付なら描き直さない（選んだ田も、選んでいない田も）
   const c=ovCache.get(key); if(c){ if(c.ov) pxLayer.addLayer(c.ov); ovCache.delete(key); ovCache.set(key,c); return c.res; }
   lastOv=null; const res=fn(); ovCache.set(key,{ov:lastOv,res}); while(ovCache.size>OV_MAX) ovCache.delete(ovCache.keys().next().value); return res; }
-const HATCH_ZOOM=20, hatchZoom=()=>map.getZoom()>=HATCH_ZOOM;   // 縁の斜線は、大きく拡大したときだけ（2026-12-17 利用者「このくらい拡大されたら、表示されることとして」。送られた画面は、10m のマスの大きさから 20 の段階）。選んだ圃場も同じ。説明は、右の欄の下（#mapNote）と ⓘ にいつも書いておく
+const HATCH_ZOOM=19, hatchZoom=()=>map.getZoom()>=HATCH_ZOOM;   // 縁の斜線は、拡大したときだけ（2026-12-17 利用者が送った画面の大きさ。はじめ 20、同じ日に 19 へ）。選んだ圃場も同じ。説明は、右の欄の下（#mapNote）と ⓘ にいつも書いておく
 const REL_MIN=0.02;   // 相対表示の目盛りの最低幅（平均との差 ±2%）。これより小さい差はノイズと区別しにくい
 function fillMode(){ const v=document.getElementById('fillMode').value; return v==='ar'?'top':v; }   // AR追肥モード（開発者の端末だけ）は、地図の上では追肥マップと同じに塗る
 function fillRaw(){ return document.getElementById('fillMode').value; }
@@ -2589,13 +2589,14 @@ function pxRegion(pid,m){   // 区画の形を格子の座標（列, 行）に�
 // 「畦の混ざらないマス」＝ 4つの角がぜんぶ圃場の中にある、衛星の 10m のマス。それ以外のマス（縁）は、畦・農道・となりの圃場が混ざって、ふつう低く出る
 //   （本番データの稲の圃場 約8,700枚: 圃場の中でいちばん低いマスの 94% が縁。7月下旬と8月上旬で同じ所が低いので、何回続けて低くても生育不良とは言えない）
 // マスの数で、見せるものを3段階に分ける。面積で切ると、19a 以下で全筆の 59% が消えてしまう（15〜19a の8割は、ムラまで見られる）
-//   full（6以上）: ぜんぶ出す。縁のマスは自分の値を使わず、内側の値でうめて、斜線で「推定」と示す
-//   avg（3〜5）: 圃場全体の平均だけを1色で出す。追肥は均一量
+//   full（6以上で、推定の部分が圃場の6割以下）: ぜんぶ出す。縁のマスは自分の値を使わず、内側の値でうめて、斜線で「推定」と示す
+//   avg（3〜5。6以上でも、推定の部分が圃場の6割を超える圃場）: 圃場全体の平均だけを1色で出す。追肥は均一量
+//     （2026-12-17 利用者「推定値の方が多くなるのは、使わない方が良いんじゃない？」。2026年の稲 106,330筆のうち、6以上は 68,759筆、そのうち推定が6割を超えるのは 5,909筆。はじめは「半分を超えたら」〔24,232筆〕だったが、利用者の指定で6割に）
 //   none（0〜2）: NDVI・LAI・SRVI・生育傾向・追肥量の数値も色も出さない
 // マスの並びは、データ作成（pipeline/pixels.py の grid_for）と同じ決め方で、index.json の範囲（bbox）だけから求める（画素の図を読まなくても分かる。637 のまとまり全部で一致を確かめた）
-const PX_FULL=6, PX_AVG=3, PX_SMALL=1000;   // PX_SMALL: 10a（㎡）。これより狭ければ「面積が小さく」、広ければ「細長い・変形のため」
-const PX_AVG_TXT='圃場が小さいため、ムラは表示できません', PX_EDGE_TXT='圃場の縁は、衛星の10mのマスに畦・農道・となりの圃場が混ざるため、その値を使わず、すぐ内側の値から推定して色を付けています。地図を大きく拡大すると、推定した所に白い斜線が出ます。斜線が出ていない大きさでも、縁の色は推定です。水口や枕地など、縁の実際の生育は、現地で確認してください。';
-const PX_HARD_TXT='小さい圃場や細長い圃場で、畦などの混ざらないマスが2個以下のものです。正しく測れないため、NDVI・LAI・SRVI などの数値と色を出しません。', PX_FLAT_TXT='畦などの混ざらないマスが3〜5個の圃場は、圃場の中のムラが分からないため、圃場全体の平均だけを1色で出します（相対表示では、色を出しません）。';
+const PX_FULL=6, PX_AVG=3, PX_EST=0.6, PX_SMALL=1000;   // PX_EST: 推定の部分（圃場の面積 − 畦の混ざらないマス × 100㎡）が、圃場の面積のこの割合を超えたら、ムラは出さない
+//   PX_SMALL: 10a（㎡）。これより狭ければ「面積が小さく」、広ければ「細長い・変形のため」
+const PX_AVG_TXT='衛星で測れる部分が少ないため、ムラは表示できません', PX_EDGE_TXT='斜線箇所は、衛星のマスに畦・農道・となりの圃場が混ざるため、推定による補正値を含みます。';   // 文は利用者の指定（2026-12-17）
 const gridC=new Map(), rankC=new Map();
 function pxGrid(cell){ let m=gridC.get(cell); if(m!==undefined) return m; const c=index&&index.cells&&index.cells.find(x=>x.id===cell); if(!c||!Array.isArray(c.bbox)) return null;
   const [w,s,e,n]=c.bbox, A=6378137, Q=Math.PI/180, px=10/Math.cos((s+n)/2*Q), mx=l=>A*l*Q, my=l=>A*Math.log(Math.tan(Math.PI/4+l*Q/2)), x0=Math.floor(mx(w)/px)*px, y1=Math.ceil(my(n)/px)*px;
@@ -2607,7 +2608,7 @@ function pxClean(R){   // R（pxRegion）の範囲のマスごとに、畦の混
   return out; }
 function pxRank(pid){   // 'full' / 'avg' / 'none'。形・まとまりがまだ分からない間は 'full'（覚えない）
   const c=rankC.get(pid); if(c) return c; const P=parcels[pid]; if(!P||!P.cell||!P.feature) return 'full'; const m=pxGrid(P.cell); if(!m) return 'full';
-  const R=pxRegion(pid,m); let n=0; if(R) for(const v of pxClean(R)) n+=v; const k=n>=PX_FULL?'full':n>=PX_AVG?'avg':'none'; rankC.set(pid,k); return k; }
+  const R=pxRegion(pid,m); let n=0; if(R) for(const v of pxClean(R)) n+=v; const k=n>=PX_FULL&&n*100>=polyArea(P.feature.geometry)*(1-PX_EST)?'full':n>=PX_AVG?'avg':'none'; rankC.set(pid,k); return k; }
 const pxIsSmall=pid=>polyArea(parcels[pid].feature.geometry)<PX_SMALL;
 const pxWhy=pid=>pxIsSmall(pid)?'面積が小さく測定困難':'細長い・変形のため測定困難';
 function pxHatch(bx,R,S,K){   // 縁のマス（畦の混ざらないマスでない所）に、うすい斜線を重ねる。bx は、区画の形に切り抜いたあとの絵
@@ -2984,8 +2985,8 @@ async function renderTrend(gen,mode,note,lbl){
   drawChart();
 }
 const SRVI_TXT='SRVI（Simple Ratio Vegetation Index、比植生指数）は、近赤外の反射を赤の反射で割った値です。NDVIと同じ衛星の写真から計算しますが、NDVIが高い（葉が茂った）ところほど値の差が大きく開くので、茂った圃場どうしの違いが見やすくなります。値は、土や水面で1前後、葉が茂ると10〜20ほどになります。';
-const PX_NOTE='【縁の斜線】地図を大きく拡大すると出る白い斜線は、縁の色を、内側の値から推定した所です。斜線や灰色（測定困難）のくわしい説明は、グラフの下のほうの「地図の斜線と灰色の見かた」にあります。';
-document.getElementById('mapNote').innerHTML=`<h3>地図の斜線と灰色の見かた</h3><dl><dt><i class="ht"></i>縁の斜線</dt><dd>${PX_EDGE_TXT}</dd><dt><i class="hd"></i>測定困難</dt><dd>${PX_HARD_TXT}</dd><dt><i class="fl"></i>平均の1色</dt><dd>${PX_FLAT_TXT}</dd></dl>`;   // 右の欄の下に、いつも出しておく説明（2026-12-17 利用者「斜線の説明書きは、きっちりどこかに記載しておいて」）
+const PX_NOTE='【縁の斜線】'+PX_EDGE_TXT;
+document.getElementById('mapNote').innerHTML=`<dl><dt><i class="ht"></i>縁の斜線</dt><dd>${PX_EDGE_TXT}</dd></dl>`;   // 右の欄の下に、いつも出しておく斜線の説明（2026-12-17 利用者「斜線の説明だけあれば良い」）
 const MODE_DESC={   // 表示モードごとのひとこと説明
   srvi:SRVI_TXT+PX_NOTE,
   lai:'LAI（Leaf Area Index、葉面積指数）は、圃場内の葉全ての面積を全部足すと、圃場面積の何倍になるかを示したものです。NDVIは幼穂形成期以降で値が頭打ちになるので、幼穂形成期以降の生育量の比較は、LAIも併せて確認することを推奨します。なお、LAIは圃場ごとの値で色分けし、圃場内の色分けは表示しない仕様です。',
