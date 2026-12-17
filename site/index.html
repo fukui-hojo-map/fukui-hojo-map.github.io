@@ -851,6 +851,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
   .mapbar .ctl{gap:4px;flex-wrap:nowrap} .mapbar .ib{border:0;background:none;color:var(--ink2);font-size:15px;cursor:pointer;padding:0 2px;line-height:1} .mapbar .more{display:none} .mapbar.open .more{display:block;max-height:38vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
   .mapbar .bar{height:7px;border-radius:3px;background:linear-gradient(90deg,#a0522d,#f5e663,#7fc41c,#0b6b1e);margin:5px 0 2px}
   .mapbar .lbl{display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink2);gap:4px}
+  .mapbar .rklg{justify-content:flex-start;gap:2px 12px;flex-wrap:wrap;margin-top:2px} .mapbar .rklg[hidden]{display:none} .mapbar .rklg span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap} .mapbar .rklg i{width:16px;height:11px;border-radius:2px;flex:none} .mapbar .rklg .ht{background:repeating-linear-gradient(135deg,#7fc41c 0 3px,#d5eab6 3px 4.5px)} .mapbar .rklg .hd{background:#8d959b}   /* 縁の斜線・測定困難の見本（2026-12-17） */
   .mapbar .lbl.plleg{flex-wrap:wrap;justify-content:flex-start;gap:4px 5px;margin-top:2px}   /* 作付計画の色の見本（priv.js の planLegendHtml）。押すと、その作物・品種だけを強く出す */
   .plk{display:inline-flex;align-items:center;gap:4px;font:600 12px/1.2 inherit;color:#26332c;background:#fff;border:1px solid #c9d3cc;border-radius:999px;padding:3px 8px 3px 5px;cursor:pointer;white-space:nowrap}
   .plk i{width:12px;height:12px;border-radius:3px;border:1px solid rgba(0,0,0,.25);flex:none} .plk.on{border-color:#1e3a2f;box-shadow:0 0 0 1.5px #1e3a2f} .plk.off{opacity:.45}
@@ -1218,7 +1219,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       <div class="ctl" style="margin:0"><span class="mbf"><span class="mbl">表示モード</span><select id="fillMode" aria-label="表示モード"><option value="abs" selected>NDVI（絶対表示）</option><option value="rel">NDVI（相対表示）</option><option value="srvi">SRVI（絶対表示）</option><option value="trend">生育傾向マップ</option><option value="elev">高低差マップ</option></select></span><input type="checkbox" id="bandOn" checked hidden><button type="button" class="ib" id="mbInfo" title="説明">ⓘ</button></div>
       </div>
       <div class="more"><div class="modedesc" id="modeDesc"></div><div class="cloudnote" id="cloudNote">雲（うすい雲・かすみ・雲の影）がかかると、NDVI が実際より低く出ることがあります。日付の一覧の（雲○%）は、まわり約3km（圃場を選んでいるときはその圃場のあたり、選んでいないときは地図の真ん中のあたり）の雲の割合です。雲の多い日の色は、参考程度に見てください。</div><span class="pxnote" id="pxNote"></span></div>
-      <div class="bar" id="lgBar"></div><div class="lbl" id="lgLbl"><span>低い 0.2</span><span>NDVI</span><span>0.9 高い</span></div>
+      <div class="bar" id="lgBar"></div><div class="lbl" id="lgLbl"><span>低い 0.2</span><span>NDVI</span><span>0.9 高い</span></div><div class="lbl rklg" id="rankLg" hidden></div>
     </div>
   </div>
   <div class="splitter" id="splitter" title="ドラッグで地図とグラフの幅を変えられます（ダブルクリックで元に戻す）"></div>
@@ -2306,6 +2307,7 @@ function snowBad(cell,r){ return r[3]!=='L'&&r[1]<SNOW_PT&&SNOW_MON.has(r[0].sli
 let clean=new Map(), cleanKey='', dataVer=0;
 function syncClean(){ const k=`${thr()}|${dipOn()}|${cnOn()}|${cnVer}|${lsCheckOn()}|${radarOn()}|${[...excluded].sort().join()}`; if(k!==cleanKey){ clean=new Map(); nbMed=new Map(); snowMed=new Map(); cleanKey=k; } }   // 区画を読み足しても前からの区画の系列は変わらないので、読み足しでは捨てない
 function cleanOf(pid){ let c=clean.get(pid); if(c) return c;
+  if(pxRank(pid)==='none'){ c={rows:[],by:new Map(),dips:[]}; clean.set(pid,c); return c; }   // 測定困難（畦の混ざらないマスが 0〜2）: NDVI・LAI・SRVI の数値も色も出さない。ここが、グラフ・地図の色・Excel・マイ圃場の値のもと
   const t=thr()-1e-9, dip=dipOn(), cn=cnOn(), cell=parcels[pid]?.cell; let s=(pkg.series[pid]||[]).filter(r=>r[2]>=t&&!excluded.has(r[0])&&!(cn&&r[3]!=='L'&&cnBad(cell,r[0]))&&!(dip&&snowBad(cell,r)));   // 近くがほぼ雲の日の Sentinel-2 は使わない（Landsat は対象外）。雪の日の雪の点も
   const L0=s.filter(r=>r[3]==='L');   // Landsat の点（前後3日の Sentinel-2 と重なって、グラフには出さない点も含む）
   // Landsat の裏付け（2026-11-25）: Sentinel-2 の低い点を、前後3日以内の Landsat（別の衛星・別の日）がほぼ同じ値（0.08 未満の差）で見ていれば、雲・かすみではなく本物の変化（収穫など）として外さない。
@@ -2409,7 +2411,7 @@ function detectOutliers(){
 let provFrom='', provHaze=new Set();   // 速報とみなす日（最後の確認から5日以内）
 function neighborsOf(pid){ const R=+document.getElementById('nbR').value||500; const c=parcels[pid].centroid; return Object.keys(parcels).filter(q=>q!==pid&&!selected.some(s=>s.pid===q)&&distM(c,parcels[q].centroid)<=R); }
 function neighborSeries(){ // mean over neighbors of all selected
-  const set=new Set(); selected.forEach(s=>neighborsOf(s.pid).forEach(q=>set.add(q))); const ids=[...set]; if(!ids.length) return {n:0,pts:[]};
+  const set=new Set(); selected.forEach(s=>neighborsOf(s.pid).forEach(q=>{ if(pxRank(q)!=='none') set.add(q); })); const ids=[...set]; if(!ids.length) return {n:0,pts:[]};
   const pts=[]; for(const d of allDates){ const v=ids.map(q=>val(q,d)).filter(x=>x!=null); if(v.length>=Math.max(1,Math.ceil(ids.length*0.5))) pts.push({date:d,t:Date.parse(d+'T00:00:00Z'),ndvi:v.reduce((a,b)=>a+b,0)/v.length}); }
   return {n:ids.length,pts};
 }
@@ -2438,7 +2440,8 @@ document.getElementById('btnClear').onclick=()=>{ selected=[]; if(window.__ote) 
 // ---------- map coloring ----------
 function buildColorDates(){
   const sel=document.getElementById('colorDate'); sel.innerHTML=''; syncClean();
-  const ids=shownPids&&shownPids.length?shownPids:Object.keys(parcels), n=ids.length, cnt={};   // 見えている範囲の区画で数える
+  const ids0=shownPids&&shownPids.length?shownPids:Object.keys(parcels), ok=p=>pxRank(p)!=='none', ids1=ids0.filter(ok), ids=ids1.length?ids1:Object.keys(parcels).filter(ok), n=ids.length, cnt={};   // 測定困難の圃場は数えない（小さい圃場の多い所で、日付が消えないように）
+    // 見えている範囲の区画で数える
   for(const p of ids) for(const d of cleanOf(p).by.keys()) cnt[d]=(cnt[d]||0)+1;
   const cov=allDates.map(d=>({d,c:cnt[d]||0})).filter(x=>x.c>0);
   // 読み込んでいる圃場の半分以上に値がある日だけ並べる（ほとんど雲の日は出さない）。そういう日が1つもなければ全部
@@ -2470,30 +2473,37 @@ function paintMap(){
   syncHalos(!pm); if(SHOW_PLAN) syncPlanLabels(pm);
   const TP=pm&&plan.showTurn&&ROTM?ROTM:null, gm=mode==='gp', GM=gm?gpPaintPrep():null, HL=pm&&typeof planHL!=='undefined'&&typeof planKey==='function'?planHL:null;   // 生育予測: 田ごとの予測日で塗る
   if(el&&on){ const b=map.getBounds(); elevScale=elevScaleOf((shownPids||Object.keys(parcels)).filter(pid=>parcels[pid]&&b.intersects(parcels[pid].layer.getBounds()))); }   // 高低差マップ（絶対表示）: 見えている圃場で物差しを決める
+  const cOn=document.getElementById('colorOn').checked, ndm=cOn&&!pm&&!gm&&!el&&mode!=='elevr', hard=[]; let hardN=0;   // ndm: 衛星の生育（NDVI・LAI・SRVI・生育傾向・追肥）を塗る表示。hard: 圃場の中に書く「測定困難」など
   const nd=[];   // この日の画像がない田（稲の田で、ほかの日の画像はある）→「この日は写真なし」を小さく出す
   for(const pid of (shownPids||Object.keys(parcels))){ const s=pm?null:selected.find(s=>s.pid===pid); const l=parcels[pid].layer, inP=PS&&PS.has(pid);
     let fc,fo;
     if(pm){ const it=PI.get(pid), o=it?(it.lock||plan.res[pid]||''):null; fc=o?planColor(o,it):inP?'#ffffff':'#888'; fo=o?(soilOn?.45:.75):inP?(soilOn?.3:.4):(soilOn?0:.12); if(it&&HL!=null&&planKey(it)!==HL) fo=soilOn?.06:.1; }   // 色の見本で強く出していない田は薄く
     else if(gm){ const t=GM.get(pid); fc=t!=null&&gpRange?gpFill(t):'#888'; fo=t!=null?(soilOn?.45:.8):(soilOn?0:.12); }
     else if(el){ const t=!on?null:vb.intersects(l.getBounds())?elevT(pid):null; fc=t==null?'#888':`rgb(${elevColor(elevBand(t)).join(',')})`; fo=soilOn?(t!=null?.35:0):t==null?.15:.65; }   // 高低差マップ: 標高（見えている圃場で同じ物差し）
+    else if(ndm&&pxRank(pid)==='none'){ fc='#55606a'; fo=soilOn?.3:.5; hardN++; hard.push([pid,pxIsSmall(pid)?'面積が小さく|測定困難':'細長い・変形|測定困難']); }   // 測定困難: 色の物差しにない濃い灰色
     else { const lm=mode==='lai', sm=mode==='srvi', v=!on?null:tr?(vb.intersects(l.getBounds())?trendFill(pid):null):lm?laiVal(pid,d):sm?srviVal(pid,d):val(pid,d); fc=!on?'#888':tr?(v==null?'#888':`rgb(${vigColor(v).join(',')})`):lm?laiColor(v):sm?srviColor(v):ndviColor(v);
-      fo=soilOn?(on&&v!=null?.35:0):on?(v==null?.15:.65):.3; if(on&&!tr&&mode==='top'&&v==null&&!s&&pkg.series&&pkg.series[pid]) nd.push(pid); }   // 追肥モード: 田の色は区画の値で塗るので、値がない田＝その日の画像がない
+      fo=soilOn?(on&&v!=null?.35:0):on?(v==null?.15:.65):.3; if(ndm&&!soilOn&&v!=null&&(mode==='abs'||sm)&&map.getZoom()>=BULK_ZOOM&&pxRank(pid)==='avg') fo=.95;   // 平均だけの圃場: となりの圃場（中まで塗った絵）と同じ濃さにして、色をくらべられるようにする
+      if(on&&!tr&&mode==='top'&&v==null&&!s&&pkg.series&&pkg.series[pid]) nd.push(pid); if(ndm&&mode==='rel'&&pxRank(pid)==='avg') hard.push([pid,'ムラは|表示できません']); }   // 追肥モード: 田の色は区画の値で塗るので、値がない田＝その日の画像がない
    // 土壌図のときは薄く塗る（土壌の色が透けて見えるように）
     const man=pm&&inP&&planManual(PI.get(pid));   // 手で入力した田はオレンジの太い枠
     const ti=TP?TP.idx.get(pid):undefined, due=ti!=null&&TP.pB[ti]>=0.5;   // 転作の番（見込み50%以上）は茶色の点線
     const st={color:s?s.color:man?'#ff6d00':inP?'#ffd400':due?'#6d4c41':'#fff',weight:s?5:man?4:inP?2.5:due?2:1,opacity:s||inP||due?1:.8,dashArray:due?'5 4':null,fillColor:fc,fillOpacity:fo}, k=Object.values(st).join('|');
     if(l._stk!==k){ l.setStyle(st); l._stk=k; } if(s) l.bringToFront(); }
-  syncNoData(nd);
+  hardLast=hard; syncNoData(nd); rankLegend(mode,ndm,hardN);
   renderPx();
 }
-const noDataLbl=L.layerGroup().addTo(map); let noDataLast=[];
-function syncNoData(list){ noDataLast=list; noDataLbl.clearLayers(); if(!list.length||map.getZoom()<17) return; const b=map.getBounds().pad(0.05); let n=0;   // 拡大したときだけ・見えている田の近く 150枚まで
-  for(const pid of list){ const c=parcels[pid]&&parcels[pid].centroid; if(!c||!b.contains([c[1],c[0]])) continue;
+const noDataLbl=L.layerGroup().addTo(map); let noDataLast=[], hardLast=[];   // hardLast: [圃場, 「|」で行を分けた字]（測定困難・ムラは表示できません）。写真なしの字と、いっしょに出す
+function syncNoData(list){ noDataLast=list; noDataLbl.clearLayers(); if(!(list.length||hardLast.length)||map.getZoom()<17) return; const b=map.getBounds().pad(0.05); let n=0;   // 拡大したときだけ・見えている田の近く 150枚まで
+  for(const q of [...hardLast,...list]){ const pid=Array.isArray(q)?q[0]:q, tx=(Array.isArray(q)?q[1]:'この日は写真なし').split('|'), tw=Math.max(...tx.map(t=>t.length))*10+10, th=tx.length*12;
+    const c=parcels[pid]&&parcels[pid].centroid; if(!c||!b.contains([c[1],c[0]])) continue;
     const g=parcels[pid].feature&&parcels[pid].feature.geometry, ring=g&&(g.type==='Polygon'?g.coordinates[0]:g.coordinates&&g.coordinates[0]&&g.coordinates[0][0]); if(!ring) continue;
-    let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(const q of ring){ const t=map.latLngToContainerPoint([q[1],q[0]]); x0=Math.min(x0,t.x); x1=Math.max(x1,t.x); y0=Math.min(y0,t.y); y1=Math.max(y1,t.y); }
-    if(x1-x0<95||y1-y0<24) continue;   // 田が画面で小さいときは出さない（字が重なって読めなくなる）
+    let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9; for(const p of ring){ const t=map.latLngToContainerPoint([p[1],p[0]]); x0=Math.min(x0,t.x); x1=Math.max(x1,t.x); y0=Math.min(y0,t.y); y1=Math.max(y1,t.y); }
+    if(x1-x0<tw+5||y1-y0<th+12) continue;   // 田が画面で小さいときは出さない（字が重なって読めなくなる）
     if(++n>150) break;
-    noDataLbl.addLayer(L.marker([c[1],c[0]],{interactive:false,keyboard:false,icon:L.divIcon({className:'nodat',html:'<span>この日は写真なし</span>',iconSize:[90,14],iconAnchor:[45,7]})})); } }
+    noDataLbl.addLayer(L.marker([c[1],c[0]],{interactive:false,keyboard:false,icon:L.divIcon({className:'nodat',html:`<span>${tx.join('<br>')}</span>`,iconSize:[tw,th+2],iconAnchor:[tw/2,th/2+1]})})); } }
+function rankLegend(mode,ndm,hardN){   // 凡例の下の1行: 斜線（縁）と濃い灰色（測定困難）の意味。出ているときだけ
+  const el=document.getElementById('rankLg'); if(!el) return; const px=ndm&&(mode==='abs'||mode==='rel'||mode==='srvi')&&(selected.length||hatchZoom()), h=[px?'<span><i class="ht"></i>縁（内側からの推定）</span>':'',ndm&&hardN?'<span><i class="hd"></i>測定困難</span>':''].filter(Boolean).join('');
+  if(el.innerHTML!==h) el.innerHTML=h; el.hidden=!h; }
 map.on('moveend',()=>syncNoData(noDataLast));
 document.getElementById('colorDate').onchange=paintMap; document.getElementById('colorOn').onchange=paintMap;
 // 日付の選び方（2026-10-24 の利用者の指示）: 日付の横に、薄い灰色で「（雲○%）」を出す。ふつうの選択欄（スマホの標準の一覧）は、文字の一部だけ色を変えられないので、
@@ -2530,6 +2540,7 @@ const CanvasOverlay=L.ImageOverlay.extend({
 function ovDraw(key,fn){   // 描いた絵と結果を覚えておき、同じ田・表示モード・日付なら描き直さない（選んだ田も、選んでいない田も）
   const c=ovCache.get(key); if(c){ if(c.ov) pxLayer.addLayer(c.ov); ovCache.delete(key); ovCache.set(key,c); return c.res; }
   lastOv=null; const res=fn(); ovCache.set(key,{ov:lastOv,res}); while(ovCache.size>OV_MAX) ovCache.delete(ovCache.keys().next().value); return res; }
+const HATCH_ZOOM=18, hatchZoom=()=>map.getZoom()>=HATCH_ZOOM;   // 選んでいない圃場の縁の斜線は、大きく拡大したときだけ（小さく見えているときは、斜線で色がうすく見えてしまう）。選んだ圃場は、いつも
 const REL_MIN=0.02;   // 相対表示の目盛りの最低幅（平均との差 ±2%）。これより小さい差はノイズと区別しにくい
 function fillMode(){ const v=document.getElementById('fillMode').value; return v==='ar'?'top':v; }   // AR追肥モード（開発者の端末だけ）は、地図の上では追肥マップと同じに塗る
 function fillRaw(){ return document.getElementById('fillMode').value; }
@@ -2571,6 +2582,33 @@ function pxRegion(pid,m){   // 区画の形を格子の座標（列, 行）に�
   const inside=(x,y)=>rings.some(poly=>inRing(poly[0],x,y)&&!poly.slice(1).some(h=>inRing(h,x,y)));
   return {rings,c0,c1,r0,r1,cw,ch,inside};
 }
+// ---------- 圃場の大きさ・形と、10m のマス（2026-12-17 利用者が採用） ----------
+// 「畦の混ざらないマス」＝ 4つの角がぜんぶ圃場の中にある、衛星の 10m のマス。それ以外のマス（縁）は、畦・農道・となりの圃場が混ざって、ふつう低く出る
+//   （本番データの稲の圃場 約8,700枚: 圃場の中でいちばん低いマスの 94% が縁。7月下旬と8月上旬で同じ所が低いので、何回続けて低くても生育不良とは言えない）
+// マスの数で、見せるものを3段階に分ける。面積で切ると、19a 以下で全筆の 59% が消えてしまう（15〜19a の8割は、ムラまで見られる）
+//   full（6以上）: ぜんぶ出す。縁のマスは自分の値を使わず、内側の値でうめて、斜線で「推定」と示す
+//   avg（3〜5）: 圃場全体の平均だけを1色で出す。追肥は均一量
+//   none（0〜2）: NDVI・LAI・SRVI・生育傾向・追肥量の数値も色も出さない
+// マスの並びは、データ作成（pipeline/pixels.py の grid_for）と同じ決め方で、index.json の範囲（bbox）だけから求める（画素の図を読まなくても分かる。637 のまとまり全部で一致を確かめた）
+const PX_FULL=6, PX_AVG=3, PX_SMALL=1000;   // PX_SMALL: 10a（㎡）。これより狭ければ「面積が小さく」、広ければ「細長い・変形のため」
+const PX_AVG_TXT='圃場が小さいため、ムラは表示できません', PX_EDGE_TXT='圃場の縁（斜線の所）は、畦や農道が混ざるため、内側の値からの推定です。水口や枕地は、現地で確認してください。';
+const gridC=new Map(), rankC=new Map();
+function pxGrid(cell){ let m=gridC.get(cell); if(m!==undefined) return m; const c=index&&index.cells&&index.cells.find(x=>x.id===cell); if(!c||!Array.isArray(c.bbox)) return null;
+  const [w,s,e,n]=c.bbox, A=6378137, Q=Math.PI/180, px=10/Math.cos((s+n)/2*Q), mx=l=>A*l*Q, my=l=>A*Math.log(Math.tan(Math.PI/4+l*Q/2)), x0=Math.floor(mx(w)/px)*px, y1=Math.ceil(my(n)/px)*px;
+  m={x0,y1,px,w:Math.ceil((mx(e)-x0)/px),h:Math.ceil((y1-my(s))/px)}; gridC.set(cell,m); return m; }
+function pxClean(R){   // R（pxRegion）の範囲のマスごとに、畦の混ざらないマスなら 1
+  const {c0,r0,cw,ch,inside}=R, W=cw+1, K=new Uint8Array(W*(ch+1)), out=new Uint8Array(cw*ch);
+  for(let y=0;y<=ch;y++) for(let x=0;x<=cw;x++) if(inside(c0+x,r0+y)) K[y*W+x]=1;
+  for(let y=0;y<ch;y++) for(let x=0;x<cw;x++){ const i=y*W+x; if(K[i]&&K[i+1]&&K[i+W]&&K[i+W+1]&&inside(c0+x+.5,r0+y+.5)) out[y*cw+x]=1; }
+  return out; }
+function pxRank(pid){   // 'full' / 'avg' / 'none'。形・まとまりがまだ分からない間は 'full'（覚えない）
+  const c=rankC.get(pid); if(c) return c; const P=parcels[pid]; if(!P||!P.cell||!P.feature) return 'full'; const m=pxGrid(P.cell); if(!m) return 'full';
+  const R=pxRegion(pid,m); let n=0; if(R) for(const v of pxClean(R)) n+=v; const k=n>=PX_FULL?'full':n>=PX_AVG?'avg':'none'; rankC.set(pid,k); return k; }
+const pxIsSmall=pid=>polyArea(parcels[pid].feature.geometry)<PX_SMALL;
+const pxWhy=pid=>pxIsSmall(pid)?'面積が小さく測定困難':'細長い・変形のため測定困難';
+function pxHatch(bx,R,S,K){   // 縁のマス（畦の混ざらないマスでない所）に、うすい斜線を重ねる。bx は、区画の形に切り抜いたあとの絵
+  const {cw,ch}=R, W=cw*S, H=ch*S, st=S*0.45; bx.save(); bx.beginPath(); for(let y=0;y<ch;y++) for(let x=0;x<cw;x++) if(!K[y*cw+x]) bx.rect(x*S,y*S,S,S); bx.clip();
+  bx.strokeStyle='rgba(255,255,255,.62)'; bx.lineWidth=Math.max(0.9,S/13); bx.beginPath(); for(let a=0;a<W+H;a+=st){ bx.moveTo(a,0); bx.lineTo(a-H,H); } bx.stroke(); bx.restore(); }
 // ゾーン表示: 10m画素の値を画素の中心どうしでなめらかにつなぎ（双一次補間）、段階（BANDS）に分けて塗り、段階の境目に線を引く（等高線のように）
 //   絶対表示: NDVI 0.1 ごと 7段階（0.3 未満〜0.8 以上）。相対表示・生育傾向: 目盛り（±span）を 7段階（中央 ±15%・±45%・±75%）
 const BANDS={abs:{edges:[0.3,0.4,0.5,0.6,0.7,0.8],mid:[0.25,0.35,0.45,0.55,0.65,0.75,0.85]},rel:{edges:[-0.75,-0.45,-0.15,0.15,0.45,0.75],mid:[-0.9,-0.6,-0.3,0,0.3,0.6,0.9]},
@@ -2582,7 +2620,7 @@ function bandCols(kind){ return BANDS[kind].mid.map(v=>kind==='abs'?rgbOf(ndviCo
 function bandBar(kind){   // 凡例の段階の帯（絶対表示は 0.2〜0.9、SRVI は 1〜SRVI_COL の目盛りに合わせる）
   const cols=bandCols(kind).map(c=>`rgb(${c.join(',')})`), E=BANDS[kind].edges, pos=kind==='abs'?E.map(e=>(e-0.2)/0.7*100):kind==='srvi'?E.map(e=>(e-1)/(SRVI_COL-1)*100):kind==='vig'?E.map(VIG_POS):E.map(e=>(e+1)/2*100), st=[0,...pos,100];
   return `linear-gradient(90deg,${cols.map((c,i)=>`${c} ${st[i].toFixed(1)}% ${st[i+1].toFixed(1)}%`).join(',')})`; }
-function pxOverlay(R,m,val,color,fill,band){   // val（NaN=なし）を色にして、区画の形に切り抜いて地図に重ねる。band={kind, t: 値→段階の軸}（ゾーン表示）
+function pxOverlay(R,m,val,color,fill,band,edge){   // val（NaN=なし）を色にして、区画の形に切り抜いて地図に重ねる。band={kind, t: 値→段階の軸}（ゾーン表示）。edge: 畦の混ざらないマスの印（pxClean）を渡すと、それ以外のマスに斜線を重ねる
   const {rings,c0,c1,r0,r1,cw,ch}=R;
   for(let pass=0;pass<2;pass++){ const nv=val.slice();       // 雲・区画の外は周りの値でうめる（ぼかしで縁が薄くならないように）
     for(let y=0;y<ch;y++) for(let x=0;x<cw;x++){ if(!isNaN(val[y*cw+x])) continue; let s=0,n=0;
@@ -2607,26 +2645,26 @@ function pxOverlay(R,m,val,color,fill,band){   // val（NaN=なし）を色に�
       for(let d=1;d<=lw&&!edge;d++) edge=(fx+d<FW&&cls[i+d]!==k)||(fy+d<FH&&cls[i+d*FW]!==k);
       const c=cols[k]; id.data.set(edge?[c[0]*.55,c[1]*.55,c[2]*.55,255]:[c[0],c[1],c[2],255],i*4); }
     const A=document.createElement('canvas'); A.width=FW; A.height=FH; A.getContext('2d').putImageData(id,0,0);
-    clip(bx,S); bx.drawImage(A,0,0);
+    clip(bx,S); bx.drawImage(A,0,0); if(edge) pxHatch(bx,R,S,edge);
     lastOv=new CanvasOverlay(B,L.latLngBounds(ll(c0,r1),ll(c1,r0)),{pane:'pxPane',interactive:false}).addTo(pxLayer); return; }
   const A=document.createElement('canvas'); A.width=cw; A.height=ch; const ax=A.getContext('2d'), id=ax.createImageData(cw,ch);
   for(let i=0;i<cw*ch;i++){ const v=isNaN(val[i])?fill:val[i]; id.data.set([...color(v),255],i*4); }
   ax.putImageData(id,0,0);
   const S=Math.max(4,Math.min(12,Math.round(400/Math.max(cw,ch)))), B=document.createElement('canvas'); B.width=cw*S; B.height=ch*S;
-  const bx=B.getContext('2d'); clip(bx,S); bx.imageSmoothingEnabled=true; bx.imageSmoothingQuality='high'; bx.drawImage(A,0,0,cw*S,ch*S);
+  const bx=B.getContext('2d'); clip(bx,S); bx.imageSmoothingEnabled=true; bx.imageSmoothingQuality='high'; bx.drawImage(A,0,0,cw*S,ch*S); if(edge) pxHatch(bx,R,S,edge);
   lastOv=new CanvasOverlay(B,L.latLngBounds(ll(c0,r1),ll(c1,r0)),{pane:'pxPane',interactive:false}).addTo(pxLayer);
 }
-function drawPx(pid,r,k,mode){
-  const {m,g}=r, R=pxRegion(pid,m); if(!R) return false; const {c0,r0,cw,ch,inside}=R;
-  const val=new Float32Array(cw*ch).fill(NaN), oks=[]; let nin=0,nok=0,sum=0;
-  for(let y=0;y<ch;y++) for(let x=0;x<cw;x++){ const v=g[(k*m.h+r0+y)*m.w+c0+x]; if(!inside(c0+x+.5,r0+y+.5)) continue; nin++; if(v>0){ const nd=(v-1)/254*1.2-0.2; val[y*cw+x]=nd; nok++; sum+=nd; oks.push(nd); } }
-  if(!nin||nok<nin*0.5) return false;                       // 半分以上が雲なら出さない
-  const mean=sum/nok, base=Math.max(0.05,mean);
+function drawPx(pid,r,k,mode,hatch){   // 縁のマス（畦・農道が混ざる）は自分の値を使わず、内側の値でうめる（pxOverlay）。平均・相対表示の目盛りも、内側のマスだけで決める。hatch: 縁に斜線
+  const {m,g}=r, R=pxRegion(pid,m); if(!R) return false; const {c0,r0,cw,ch,inside}=R, K=pxClean(R);
+  const val=new Float32Array(cw*ch).fill(NaN), oks=[]; let nin=0,nok=0,nc=0,sum=0;
+  for(let y=0;y<ch;y++) for(let x=0;x<cw;x++){ const i=y*cw+x, v=g[(k*m.h+r0+y)*m.w+c0+x]; if(!inside(c0+x+.5,r0+y+.5)) continue; nin++; if(v>0) nok++; if(!K[i]) continue; nc++; if(v>0){ const nd=(v-1)/254*1.2-0.2; val[i]=nd; sum+=nd; oks.push(nd); } }
+  if(!nin||nok<nin*0.5||oks.length<Math.max(PX_AVG,nc*0.5)) return false;   // 半分以上が雲なら出さない（内側のマスも）
+  const mean=sum/oks.length, base=Math.max(0.05,mean);
   // 相対表示の目盛り: その田の中の差の大きさ（外れた5%を除く）に合わせる。最低 ±REL_MIN
   const devs=oks.map(x=>Math.abs(x-mean)/base).sort((a,b)=>a-b), span=Math.max(REL_MIN,devs[Math.floor(0.95*(devs.length-1))]||0);
   const sv=mode==='srvi';   // SRVI: 画素ごとに NDVI から換算して、SRVI の物差しで塗る
   pxOverlay(R,m,val,v=>mode==='rel'?relColor((v-mean)/base/span):sv?rgbOf(srviColor(srviOf(v))):rgbOf(ndviColor(v)),mean,
-    bandOn()?(mode==='rel'?{kind:'rel',t:v=>(v-mean)/base/span}:sv?{kind:'srvi',t:v=>srviOf(v)}:{kind:'abs',t:v=>v}):null);
+    bandOn()?(mode==='rel'?{kind:'rel',t:v=>(v-mean)/base/span}:sv?{kind:'srvi',t:v=>srviOf(v)}:{kind:'abs',t:v=>v}):null,hatch?K:null);
   return mode==='rel'?span:1;
 }
 
@@ -2808,7 +2846,7 @@ const vigOdd=V=>{ const a=V?V.yrs.filter(q=>q.d!=null):[]; return a.length>=2&&a
 const escH=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const VIG_EDGE=d=>d>=7.5?-0.035*Math.exp(-(d-7.5)/3):-0.035-Math.min(0.01,(7.5-d)*0.002);   // 縁からの距離（m）→ 8月ごろの見かけの下がり（県全体の田の平均の形）
 function drawVig(pid,r){   // 田の値＋田の中の濃淡を塗る。戻り値 {s, years: 田の中の濃淡に使った年, flat: 田の中の濃淡なし} か null（田の値がない）
-  const V=vigOf(pid,r); if(!V||V.s==null) return null; const {m,g}=r, P=parcels[pid];
+  const rk=pxRank(pid), V=rk==='none'?null:vigOf(pid,r); if(!V||V.s==null) return null; if(rk==='avg') return {s:V.s,years:[],flat:true,none:true}; const {m,g}=r, P=parcels[pid];   // 平均だけの圃場: 絵なし（区画の塗りのまま）
   const R=m&&m.w?pxRegion(pid,m):null; if(!R) return {s:V.s,years:[],flat:true,none:true};   // 絵なし（区画の塗りのまま）
   const {c0,r0,cw,ch,inside}=R, cr=cropsOf(pid,r), rows=m.p[pid]||{};
   const ks=g?Object.keys(rows).filter(y=>cr[y]==='稲'&&rows[y][5]>0&&m.layers.includes(y+'l')).map(y=>m.layers.indexOf(y+'l')):[];
@@ -2826,7 +2864,7 @@ const trReady={}; let paintT=0;
 function trendFill(pid){   // 田全体の例年の育ち（vig.json の田の値）。読み込み前は読み込みを始めて null
   const P=parcels[pid]; if(!P||!P.cell) return null;
   const r=trReady[P.cell]; if(r===undefined){ trReady[P.cell]=null; trFetch(P.cell); }
-  if(!r) return null; const V=vigOf(pid,r); return V?V.s:null; }
+  if(!r||pxRank(pid)==='none') return null; const V=vigOf(pid,r); return V?V.s:null; }
 const spMemo=new Map();
 function seasonMins(pid,r){   // {sp:{年: 4/15〜6/10 の最小}, au:{年: 8/15〜10/15 の最小}}（晴れた日＝区画の8割以上の区画の NDVI）
   if(spMemo.has(pid)) return spMemo.get(pid);
@@ -2916,19 +2954,20 @@ function onParcelTap(pid){ if(window.__ote&&window.__ote.tap(pid)) return;   // 
     selected=[]; toggleSelect(pid); return; }
   if(SHOW_PLAN&&fillMode()==='plan'&&typeof planTap==='function') return planTap(pid); toggleSelect(pid); }
 async function renderTrend(gen,mode,note,lbl){
-  const ranked=[]; let one=null, wait=0, few=0, lost=0; note.textContent='読み込み中…';
-  for(const s of selected){ const P=parcels[s.pid]; if(!P||!P.cell){ wait++; continue; }
+  const ranked=[]; let one=null, wait=0, few=0, lost=0, hard=0; note.textContent='読み込み中…';
+  for(const s of selected){ const P=parcels[s.pid]; if(!P||!P.cell){ wait++; continue; } if(pxRank(s.pid)==='none') hard++;
     const lp=trLoad(P.cell), r=await lp; if(gen!==pxGen) return;
     if(!r||(r.bad&&!r.vg)){ if(lp.failed||lp.bad) lost++; else wait++; continue; }   // 通信の失敗で vig.json が欠けた結果では描かない（「稲の年が0回」など、まちがった理由が出ていた。2026-11-23）
     trReady[P.cell]=r;
     const o=ovDraw(s.pid+'|v',()=>drawVig(s.pid,r)); one={pid:s.pid,r,o};
     if(o){ if(!o.none){ P.layer.setStyle({fillOpacity:0}); P.layer._stk=''; }
       if(typeof renderRanks==='function'){ const t=drawTrend(s.pid,r); if(t.span) ranked.push({pid:s.pid,color:s.color,r,t}); } }
-    else few++; }
+    else if(pxRank(s.pid)!=='none') few++; }
   if(typeof renderRanks==='function') renderRanks(gen,ranked);
   lbl.innerHTML=VIG_LBL;
   const msg=[];
-  if(selected.length===1&&one){ const V=vigOf(one.pid,one.r), cr=cropsOf(one.pid,one.r), ok=V?V.yrs.filter(q=>q.d!=null).map(q=>q.y):[];
+  if(hard) msg.push(`測定困難 ${hard}枚（小さい・細長い圃場。生育傾向は出しません）`);
+  if(selected.length===1&&one&&!hard){ const V=vigOf(one.pid,one.r), cr=cropsOf(one.pid,one.r), ok=V?V.yrs.filter(q=>q.d!=null).map(q=>q.y):[];
     const ex=[['麦','麦'],['休','休耕か草'],['他','その他']].map(([k,n])=>{ const ys=Object.keys(cr).filter(y=>cr[y]===k).sort(); return ys.length?`${n} ${ys.join('・')}`:''; }).filter(Boolean).join('、');
     const yNow=allDates.length?allDates[allDates.length-1].slice(0,4):'', later=cr[yNow]==='稲'&&vigStats&&!(vigStats.years||[]).includes(+yNow)?`（${yNow}年の分は9月下旬に加わります）`:'';
     const miss=Object.keys(cr).filter(y=>cr[y]==='稲'&&!ok.includes(+y)&&(!later||y!==yNow)).sort(), more=[ex?`稲でない年: ${ex}`:'',miss.length?`くらべられなかった稲の年: ${miss.join('・')}`:''].filter(Boolean).join('。');
@@ -2941,11 +2980,12 @@ async function renderTrend(gen,mode,note,lbl){
   drawChart();
 }
 const SRVI_TXT='SRVI（Simple Ratio Vegetation Index、比植生指数）は、近赤外の反射を赤の反射で割った値です。NDVIと同じ衛星の写真から計算しますが、NDVIが高い（葉が茂った）ところほど値の差が大きく開くので、茂った圃場どうしの違いが見やすくなります。値は、土や水面で1前後、葉が茂ると10〜20ほどになります。';
+const PX_NOTE='【縁の斜線】'+PX_EDGE_TXT+'【小さい圃場】畦の混ざらない10mのマスが3〜5個の圃場は平均だけを出し、2個以下の圃場は「測定困難」として出しません。';
 const MODE_DESC={   // 表示モードごとのひとこと説明
-  srvi:SRVI_TXT,
+  srvi:SRVI_TXT+PX_NOTE,
   lai:'LAI（Leaf Area Index、葉面積指数）は、圃場内の葉全ての面積を全部足すと、圃場面積の何倍になるかを示したものです。NDVIは幼穂形成期以降で値が頭打ちになるので、幼穂形成期以降の生育量の比較は、LAIも併せて確認することを推奨します。なお、LAIは圃場ごとの値で色分けし、圃場内の色分けは表示しない仕様です。',
-  abs:'生育の量（NDVI）をそのまま色にします。他の圃場との比較に。【NDVIとは】衛星の写真から測った、稲の緑の濃さ（葉の茂り具合）の数字です。0.2ごろは田植えのころ（水面や土が見える）、0.8〜0.9は葉が茂りきったころで、数字が大きいほど生育が旺盛です。',
-  rel:'生育ムラを強制的に7段階に色分けします。一枚の圃場の生育ムラを確認したいときに。',
+  abs:'生育の量（NDVI）をそのまま色にします。他の圃場との比較に。【NDVIとは】衛星の写真から測った、稲の緑の濃さ（葉の茂り具合）の数字です。0.2ごろは田植えのころ（水面や土が見える）、0.8〜0.9は葉が茂りきったころで、数字が大きいほど生育が旺盛です。'+PX_NOTE,
+  rel:'生育ムラを強制的に7段階に色分けします。一枚の圃場の生育ムラを確認したいときに。色の基準は、縁を除いた内側の平均です。'+PX_NOTE,
   trend:'過去5年間の水稲作付時のNDVI（絶対表示）を平均化したものです。各圃場の生育傾向を大まかに掴みたいときに。',
   elev:'圃場の標高を色にします（青＝低い・赤＝高い）。いま画面に見えている圃場どうしを同じ物差しでくらべるので、高い圃場ほど赤く、順番が入れかわることはありません。色の高さ（m）は凡例に出ます。標高は国土地理院の航空レーザ測量で、測量年度は場所ごとに違い、圃場を選ぶと表に出ます。その後の圃場整備・盛土は反映されません。',
   elevr:'一枚の圃場の中の高低差を、圃場ごとに色の幅を合わせて7段階に塗ります。色は、その圃場の中央値（真ん中の高さ）との差で、最低±10cm。標高は国土地理院の航空レーザ測量で、測量年度は場所ごとに違い、圃場を選ぶと表に出ます。測量から年がたっているため、数cmの細かい凹凸は今の圃場と違うことがあります（傾きや大きなくぼみの目安として）。'};
@@ -2983,35 +3023,37 @@ async function renderPx(){ relRange='';
   if(!selected.length){ note.textContent=map.getZoom()<BULK_ZOOM?'拡大すると、圃場の中まで色分けします':''; return renderBulk(gen,mode,note); }
   if(isTrend(mode)){ await renderTrend(gen,mode,note,lbl); return renderBulk(gen,mode,note); }
   const d=document.getElementById('colorDate').value; let ok=0,miss=0,cloud=0; const spans=[]; note.textContent='読み込み中…';
-  let outWin=0;   // この日が、画素の図を作る期間の外だった田（圃場ごとの平均で塗る）
+  let outWin=0, hard=0, flat=0;   // outWin: この日が、画素の図を作る期間の外だった田（圃場ごとの平均で塗る）　hard: 測定困難　flat: 平均だけ
   for(const s of selected){ const P=parcels[s.pid]; if(!P||!P.cell){ miss++; continue; }
+    const rk=pxRank(s.pid); if(rk!=='full'){ if(rk==='none') hard++; else flat++; continue; }   // 測定困難は濃い灰色のまま、平均だけの圃場は圃場ごとの平均の色のまま
     const r=await pxLoad(P.cell,d.slice(0,4)); if(gen!==pxGen) return;
     const k=r&&r.g?r.m.dates.indexOf(d):-1; if(k<0){ if(pxIn(r,d)) miss++; else outWin++; continue; }
-    const sp=ovDraw(`${s.pid}|${mode}|${d}`,()=>drawPx(s.pid,r,k,mode)); if(sp){ ok++; spans.push(sp); P.layer.setStyle({fillOpacity:0}); P.layer._stk=''; } else cloud++; }
+    const sp=ovDraw(`${s.pid}|${mode}|${d}|h`,()=>drawPx(s.pid,r,k,mode,true)); if(sp){ ok++; spans.push(sp); P.layer.setStyle({fillOpacity:0}); P.layer._stk=''; } else cloud++; }
   if(mode==='rel'&&spans.length){ const f=x=>Math.round(x*100); const a=f(Math.min(...spans)), b=f(Math.max(...spans));
     lbl.innerHTML=`<span>低い</span><span>田の中の差</span><span>高い</span>`; relRange=`色の幅は田の平均から ±${a===b?a:a+'〜'+b}%（${spans.length>1?'田ごとに自動':'この田の中の差に合わせる'}）`; }
-  note.textContent=[relRange,miss?`この日の画素なし ${miss}枚（晴れた日だけ）`:'',cloud?`雲で見えない ${cloud}枚`:'',outWin?(mode==='rel'?`相対表示（圃場の中の差）は、10m の画素の図がある日だけです（${outWin}枚）`:`この時期の 10m の画素の図はまだないので、圃場ごとの平均で塗っています（${outWin}枚）`):''].filter(Boolean).join(' / ');
+  note.textContent=[relRange,hard?`測定困難 ${hard}枚（小さい・細長い圃場。NDVI などは出しません）`:'',flat?`${PX_AVG_TXT} ${flat}枚${mode==='rel'?'（絶対表示で、圃場全体の平均の色が見られます）':'（圃場全体の平均の色です）'}`:'',miss?`この日の画素なし ${miss}枚（晴れた日だけ）`:'',cloud?`雲で見えない ${cloud}枚`:'',outWin?(mode==='rel'?`相対表示（圃場の中の差）は、10m の画素の図がある日だけです（${outWin}枚）`:`この時期の 10m の画素の図はまだないので、圃場ごとの平均で塗っています（${outWin}枚）`):''].filter(Boolean).join(' / ');
   return renderBulk(gen,mode,note);
 }
 async function renderBulk(gen,mode,note){   // 選んでいない、見えている圃場の中も塗る（絶対表示・相対表示・生育傾向。拡大したときだけ）
   if(!(mode==='abs'||mode==='rel'||mode==='srvi'||mode==='elevr'||isTrend(mode))||map.getZoom()<BULK_ZOOM) return; const px=mode==='abs'||mode==='rel'||mode==='srvi', ev=mode==='elevr';
   const b=map.getBounds().pad(0.1), c=map.getCenter(), d=document.getElementById('colorDate').value, sel=new Set(selected.map(s=>s.pid));
-  let outWin=0;
-  const pids=Object.keys(parcels).filter(pid=>!sel.has(pid)&&parcels[pid].cell&&b.intersects(parcels[pid].layer.getBounds()));
+  let outWin=0; const hz=px&&hatchZoom();
+  const pids=Object.keys(parcels).filter(pid=>!sel.has(pid)&&parcels[pid].cell&&b.intersects(parcels[pid].layer.getBounds())&&(ev||pxRank(pid)==='full'));   // 測定困難・平均だけの圃場は、中を塗らない（高低差マップは標高なので、今までどおり）
   const dist=pid=>{ const q=parcels[pid].centroid; return (q[1]-c.lat)**2+(q[0]-c.lng)**2; };
   if(pids.length>BULK_MAX) pids.sort((x,y)=>dist(x)-dist(y));
   let t0=performance.now(); const noPhoto=[];
-  for(const pid of pids.slice(0,BULK_MAX)){ const P=parcels[pid], key=ev?pid+'|elev':px?`${pid}|${mode}|${d}`:pid+'|v';
+  for(const pid of pids.slice(0,BULK_MAX)){ const P=parcels[pid], key=ev?pid+'|elev':px?`${pid}|${mode}|${d}${hz?'|h':''}`:pid+'|v';
     let o;
     if(ovCache.has(key)) o=ovDraw(key,null);
     else if(ev){ const e=await elevLoad(pid); if(gen!==pxGen) return; o=e===undefined?false:e?ovDraw(key,()=>drawElev(pid,e)):ovDraw(key,()=>false); }
     else { const r=px?await pxLoad(P.cell,d.slice(0,4)):await trLoad(P.cell); if(gen!==pxGen) return;
-      if(px){ const k=r&&r.g?r.m.dates.indexOf(d):-1; o=k>=0?ovDraw(key,()=>drawPx(pid,r,k,mode)):null; if(k<0&&!pxIn(r,d)){ outWin++; o={none:true,out:true}; } }
+      if(px){ const k=r&&r.g?r.m.dates.indexOf(d):-1; o=k>=0?ovDraw(key,()=>drawPx(pid,r,k,mode,hz)):null; if(k<0&&!pxIn(r,d)){ outWin++; o={none:true,out:true}; } }
       else o=r&&!(r.bad&&!r.vg)?ovDraw(key,()=>drawVig(pid,r)):null; }
     if(o&&!o.none){ P.layer.setStyle({fillOpacity:0}); P.layer._stk=''; } else if(px&&!(o&&o.out)&&pkg.series&&pkg.series[pid]) noPhoto.push(pid);   // 絵が出なかった稲の田＝この日の画像がない（画素の図を作る期間の外の日は、圃場ごとの平均のまま。「写真なし」は出さない）
     if(performance.now()-t0>40){ await new Promise(r=>setTimeout(r)); if(gen!==pxGen) return; t0=performance.now(); } }
   if(pids.length>BULK_MAX&&!note.textContent) note.textContent=`見えている圃場のうち中心に近い${BULK_MAX}枚を色分けしています`;
   if(outWin&&!note.textContent) note.textContent=mode==='rel'?'相対表示（圃場の中の差）は、10m の画素の図がある日だけです':'この時期の 10m の画素の図はまだないので、圃場ごとの平均で塗っています';
+  if(px&&mode!=='rel') for(const pid in parcels){ if(sel.has(pid)||pxRank(pid)!=='avg'||!b.intersects(parcels[pid].layer.getBounds())) continue; if(val(pid,d)==null&&pkg.series&&pkg.series[pid]) noPhoto.push(pid); }   // 平均だけの圃場で、この日の値がない
   if(px&&gen===pxGen) syncNoData(noPhoto);
 }
 let toLatest=false;   // 追肥マップに切りかえたときは最新の日にする
@@ -3115,16 +3157,21 @@ function drawChart(){
   if(series.some(s=>s.pts.some(p=>p.prov))){ ly+=23; g+=`<circle cx="${ML+9}" cy="${ly-5}" r="6" fill="none" stroke="#1e3a2f" stroke-width="1.2" stroke-dasharray="2 2"/><text x="${ML+22}" y="${ly}" font-size="15" fill="#4c5a52">点線の輪は速報（あとで変わることがあります。赤はもやの疑い）</text>`; }
   if(series.some(s=>s.pts.some(p=>p.ls))){ ly+=23; g+=`<circle cx="${ML+9}" cy="${ly-5}" r="3.5" fill="#fff" stroke="#4c5a52" stroke-width="1.6"/><text x="${ML+22}" y="${ly}" font-size="15" fill="#4c5a52">白抜きの点は Landsat（30m画素。Sentinel-2 相当に換算）</text>`; }
   svg.setAttribute('viewBox',`0 0 ${W} ${ly+8}`); svg.innerHTML=g;
-  if(selected.length){ const none=selected.filter(s=>!series.some(q=>q.pid===s.pid&&q.pts.length));   /* 観測の無い圃場: 空のグラフだけにしない */
-    const pl=yr?'この期間':'この期間（5/10〜9/30）';
-    if(none.length) setStatus(none.length===selected.length?`選んだ圃場には、${pl}の衛星の観測が、まだありません。`:`${none.map(s=>selLabel(s.pid)).join('・')} には、${pl}の衛星の観測が、まだありません。`); }
+  if(selected.length){ let none=selected.filter(s=>!series.some(q=>q.pid===s.pid&&q.pts.length));   /* 観測の無い圃場: 空のグラフだけにしない */
+    const pl=yr?'この期間':'この期間（5/10〜9/30）', lb=a=>a.map(s=>selLabel(s.pid)).join('・'), hd=none.filter(s=>pxRank(s.pid)==='none'), fl=selected.filter(s=>pxRank(s.pid)==='avg'), ms=[];
+    for(const w of new Set(hd.map(s=>pxWhy(s.pid)))) ms.push(`${lb(hd.filter(s=>pxWhy(s.pid)===w))}：${w}`);
+    if(hd.length) ms[ms.length-1]+='（NDVI などは出しません。現地で確認してください）';
+    if(fl.length) ms.push(`${lb(fl)}：${PX_AVG_TXT}（グラフは圃場全体の平均）`);
+    none=none.filter(s=>!hd.includes(s));
+    if(ms.length){ if(none.length) ms.push(`${lb(none)}：${pl}の衛星の観測が、まだありません`); setStatus(ms.join('　')); }
+    else if(none.length) setStatus(none.length===selected.length?`選んだ圃場には、${pl}の衛星の観測が、まだありません。`:`${none.map(s=>selLabel(s.pid)).join('・')} には、${pl}の衛星の観測が、まだありません。`); }
   if(O) O.bar(y0,false);
 }
 function drawVigChart(svg){   // 生育傾向マップのときのグラフ: 稲の年ごとの「近くの同じ作期の田との差」（いちばん茂った時の NDVI）と、例年の値（地図の色）
   hoverPts=[]; const rows=[]; let wait=0;
   for(const s of selected){ const P=parcels[s.pid]; if(!P||!P.cell) continue; const r=trReady[P.cell];
     if(!r){ if(r===undefined){ trReady[P.cell]=null; trFetch(P.cell); } if(r!==false||trFail[P.cell]) wait++; continue; }
-    rows.push({s,V:vigOf(s.pid,r)}); }
+    rows.push({s,V:pxRank(s.pid)==='none'?null:vigOf(s.pid,r)}); }
   if(wait) setStatus('読み込み中…');
   const ys=[...new Set([...(vigStats&&vigStats.years||[]),...rows.flatMap(q=>q.V?q.V.yrs.map(a=>a.y):[])])].sort();
   if(!ys.length){ svg.setAttribute('viewBox',`0 0 ${W} 60`); svg.innerHTML=''; return; }
@@ -3142,7 +3189,7 @@ function drawVigChart(svg){   // 生育傾向マップのときのグラフ: 稲
     for(const p of pts){ const a=p.a; g+=`<circle cx="${(X(p.i)+dx).toFixed(1)}" cy="${Yv(a.d).toFixed(1)}" r="5.5" fill="${c}" stroke="#fff" stroke-width="1.5"><title>${escH(selLabel(q.s.pid))} ${a.y}年: ${vigTxt(a.d)}（いちばん茂った時 ${a.vmax.toFixed(2)}、くらべた田 ${a.n}枚）</title></circle>`; } });
   let ly=HH+6; const lg=[];
   for(const q of rows){ const V=q.V;
-    lg.push({c:q.s.color,t:`${selLabel(q.s.pid)}　例年 ${V&&V.s!=null?vigTxt(V.s)+`（${vigLevel(V.s)}）`:'出せません（くらべられた稲の年が2回に足りない）'}`});
+    lg.push({c:q.s.color,t:`${selLabel(q.s.pid)}　例年 ${V&&V.s!=null?vigTxt(V.s)+`（${vigLevel(V.s)}）`:pxRank(q.s.pid)==='none'?pxWhy(q.s.pid):'出せません（くらべられた稲の年が2回に足りない）'}`});
     if(vigOdd(V)) lg.push({c:q.s.color,t:'　※いちばん茂った時でも NDVI が低く、ふつうの稲作でないかもしれません',note:true}); }
   for(const q of lg){ ly+=q.note?20:24; g+=q.note?`<text x="${ML+26}" y="${ly}" font-size="13" fill="${q.c}">${escH(q.t)}</text>`:`<line x1="${ML}" x2="${ML+18}" y1="${ly-5}" y2="${ly-5}" stroke="${q.c}" stroke-width="2" stroke-dasharray="7 5"/><circle cx="${ML+9}" cy="${ly-5}" r="4.5" fill="${q.c}"/><text x="${ML+26}" y="${ly}" font-size="15" fill="${q.c}" font-weight="700">${escH(q.t)}</text>`; }
   ly+=24; g+=`<text x="${ML}" y="${ly}" font-size="13" fill="#4c5a52">点＝その年の差（その年いちばん茂った時の NDVI）、点線＝例年の値（地図の色）</text>`;
@@ -3478,6 +3525,10 @@ async function exportMap(items,opt){   // 田を囲む範囲の地図（PNG の 
   for(const l of ovs){ const im=l._cv||await img(l._url); if(!im) continue; const bb=l.getBounds(), p1=pr(bb.getNorthWest()), p2=pr(bb.getSouthEast()), [u1,v1]=px(p1.x,p1.y), [u2,v2]=px(p2.x,p2.y); x.drawImage(im,u1,v1,u2-u1,v2-v1); }
   const path=(pid)=>{ const g=parcels[pid].feature.geometry; x.beginPath();
     for(const poly of g.type==='Polygon'?[g.coordinates]:g.coordinates) for(const ring of poly) ring.forEach(([lon,lat],i)=>{ const q=pr(L.latLng(lat,lon)), [u,v]=px(q.x,q.y); x[i?'lineTo':'moveTo'](u,v); }); };
+  { const fm=fillMode(), px_=fm==='abs'||fm==='rel'||fm==='srvi', d=document.getElementById('colorDate').value;   // 中の絵がない圃場: 平均だけの圃場は平均の色、測定困難は灰色（地図と同じ）
+    if(!opt.noOv&&(px_||isTrend(fm))) for(const s of items){ const rk=pxRank(s.pid); if(rk==='full') continue; let c='';
+      if(rk==='none') c='rgba(85,96,106,.6)'; else if(fm==='abs'||fm==='srvi'){ const v=val(s.pid,d); if(v!=null) c=fm==='abs'?ndviColor(v):srviColor(srviOf(v)); } else if(isTrend(fm)){ const v=trendFill(s.pid); if(v!=null) c=`rgb(${vigColor(v).join(',')})`; }
+      if(c){ path(s.pid); x.fillStyle=c; x.fill('evenodd'); } } }
   const bbx=L.latLngBounds(L.CRS.EPSG3857.unproject(L.point(x0,y1)),L.CRS.EPSG3857.unproject(L.point(x1,y0)));
   x.strokeStyle='rgba(255,255,255,.75)'; x.lineWidth=1;
   const inI=new Set(items.map(q=>q.pid));
@@ -3541,7 +3592,7 @@ document.getElementById('btnXlsx').onclick=async()=>{
         const w=Math.min(1400,map_.W), h=Math.round(map_.H*w/map_.W); wm.addImage(id,{tl:{col:0,row:1},ext:{width:w,height:h}}); } }
     const cols=[['圃場',15],['面積(a)',9],
       [`直近の${VN}`,10],['直近の日付',11],[`${seasonYearName()}の最大${VN}`,11],['最大の日付',11],
-      ['緯度',11],['経度',11],['地図で開く',12],['区画ID',38]];
+      ['緯度',11],['経度',11],['地図で開く',12],['区画ID',38],['備考',40]];
     ws.getRow(row).values=cols.map(c=>c[0]); ws.getRow(row).font={bold:true,name:'Calibri',size:11}; ws.getRow(row).alignment={wrapText:true,vertical:'middle'}; ws.getRow(row).height=52;
     ws.getRow(row).eachCell(c=>{ c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE8EFE6'}}; c.border={bottom:{style:'thin'}}; });
     cols.forEach((c,i)=>{ ws.getColumn(i+1).width=c[1]; });
@@ -3551,7 +3602,8 @@ document.getElementById('btnXlsx').onclick=async()=>{
       const v=[o.label,Math.round(o.area*10)/10,
         la?Math.round(f(la)*100)/100:null,la?la.date:'',mx?Math.round(f(mx)*100)/100:null,mx?mx.date:'',
         Math.round(o.lat*1e6)/1e6,Math.round(o.lon*1e6)/1e6,
-        {text:'地図',hyperlink:`${base}#c=${o.lat.toFixed(6)},${o.lon.toFixed(6)}&z=18&sel=${encodeURIComponent(o.pid)}${parcels[o.pid]&&parcels[o.pid].cell?'&sc='+parcels[o.pid].cell:''}`},o.pid];   /* 開くと、その圃場が選ばれた形で出る */
+        {text:'地図',hyperlink:`${base}#c=${o.lat.toFixed(6)},${o.lon.toFixed(6)}&z=18&sel=${encodeURIComponent(o.pid)}${parcels[o.pid]&&parcels[o.pid].cell?'&sc='+parcels[o.pid].cell:''}`},o.pid,
+        pxRank(o.pid)==='none'?pxWhy(o.pid)+'（数値は出しません）':pxRank(o.pid)==='avg'?PX_AVG_TXT+'（数値は圃場全体の平均）':''];   /* 開くと、その圃場が選ばれた形で出る */
       ws.getRow(row).values=v; ws.getRow(row).alignment={vertical:'middle'}; ws.getRow(row).height=30;   // 行の高さを決める。Excel の環境によっては、決めた高さより低く表示され（0.7倍ほど）、文字が切れるので、余裕をもたせる
       ws.getRow(row).getCell(1).font={bold:true,color:{argb:'FF'+o.color.slice(1).toUpperCase()}};
       const lk=ws.getRow(row).getCell(cols.findIndex(c=>c[0]==='地図で開く')+1); lk.font={color:{argb:'FF1A73E8'},underline:true}; }
@@ -3975,12 +4027,14 @@ async function arNdvi(pid){   // NDVI: 地図の日付の 10m 画素（その日
   const P=parcels[pid]; if(!P||!P.cell) return {err:'この筆には衛星の画素がありません'};
   const d0=document.getElementById('colorDate').value, y=/^\d{4}-/.test(d0)?d0.slice(0,4):String(allDates.length?allDates[allDates.length-1].slice(0,4):new Date().getFullYear());
   const r=await pxLoad(P.cell,y); if(!r||!r.g) return {err:`${y}年の画像がまだありません`};
-  const {m,g}=r, R=pxRegion(pid,m); if(!R) return {err:'筆が小さすぎます'}; const {c0,r0,cw,ch,inside}=R;
+  const rk=pxRank(pid); if(rk==='none') return {err:pxWhy(pid)};
+  const {m,g}=r, R=pxRegion(pid,m); if(!R) return {err:'筆が小さすぎます'}; const {c0,r0,cw,ch,inside}=R, K=pxClean(R);
   const ins=[]; for(let yy=0;yy<ch;yy++) for(let x=0;x<cw;x++) if(inside(c0+x+.5,r0+yy+.5)) ins.push(yy*cw+x);
   const px=(k,i)=>g[(k*m.h+r0+(i/cw|0))*m.w+c0+i%cw], okAt=k=>ins.length&&ins.filter(i=>px(k,i)>0).length>=ins.length*0.5;
   let k=m.dates.indexOf(d0); if(k<0||!okAt(k)){ k=-1; for(let j=m.dates.length-1;j>=0;j--) if(okAt(j)){ k=j; break; } }
   if(k<0) return {err:`${y}年に、この筆が晴れて写った日がありません`};
-  const val=new Float32Array(cw*ch).fill(NaN); let sm=0,nm=0; for(const i of ins){ const v=px(k,i); if(v>0){ val[i]=(v-1)/254*1.2-0.2; sm+=val[i]; nm++; } }   // 地図と同じく、真ん中が筆の中の画素だけ使う（縁の画素はあぜ・道が混ざる）
+  const val=new Float32Array(cw*ch).fill(NaN); let sm=0,nm=0; for(const i of ins){ const v=K[i]?px(k,i):0; if(v>0){ val[i]=(v-1)/254*1.2-0.2; sm+=val[i]; nm++; } }   // 地図と同じく、畦の混ざらないマスだけ使い、縁は内側の値でうめる
+  if(!nm) return {err:`${y}年に、この筆の内側が晴れて写った日がありません`}; if(rk==='avg') val.fill(sm/nm);   // 小さい圃場: 平均の1色
   for(let pass=0;pass<3;pass++){ const nv=val.slice(); for(let i=0;i<cw*ch;i++){ if(!isNaN(val[i])) continue; const x=i%cw, yy=i/cw|0; let s=0,n=0;   // 雲・外の画素は周りでうめる
       for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){ const xx=x+dx, y2=yy+dy; if(xx<0||y2<0||xx>=cw||y2>=ch) continue; const w=val[y2*cw+xx]; if(!isNaN(w)){ s+=w; n++; } } if(n) nv[i]=s/n; } val.set(nv); }
   for(let i=0;i<cw*ch;i++) if(isNaN(val[i])) val[i]=sm/nm;   // 残りは筆の中の平均
