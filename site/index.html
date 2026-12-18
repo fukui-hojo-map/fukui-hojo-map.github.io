@@ -2596,7 +2596,7 @@ function pxRegion(pid,m){   // 区画の形を格子の座標（列, 行）に�
 // マスの並びは、データ作成（pipeline/pixels.py の grid_for）と同じ決め方で、index.json の範囲（bbox）だけから求める（画素の図を読まなくても分かる。637 のまとまり全部で一致を確かめた）
 const PX_FULL=6, PX_AVG=3, PX_EST=0.6, PX_SMALL=1000;   // PX_EST: 推定の部分（圃場の面積 − 畦の混ざらないマス × 100㎡）が、圃場の面積のこの割合を超えたら、ムラは出さない
 //   PX_SMALL: 10a（㎡）。これより狭ければ「面積が小さく」、広ければ「細長い・変形のため」
-const PX_AVG_TXT='衛星で測れる部分が少ないため、ムラは表示できません', PX_EDGE_TXT='斜線箇所は、衛星のマスに畦・農道・となりの圃場が混ざるため、推定による補正値を含みます。';   // 文は利用者の指定（2026-12-17）
+const PX_AVG_TXT='衛星で測れる部分が少ないため、ムラは表示できません', PX_EDGE_TXT='斜線箇所は、衛星のマスに畦・農道・となりの圃場が混ざるため、推定値を含みます。';   // 文は利用者の指定（2026-12-17）
 const gridC=new Map(), rankC=new Map();
 function pxGrid(cell){ let m=gridC.get(cell); if(m!==undefined) return m; const c=index&&index.cells&&index.cells.find(x=>x.id===cell); if(!c||!Array.isArray(c.bbox)) return null;
   const [w,s,e,n]=c.bbox, A=6378137, Q=Math.PI/180, px=10/Math.cos((s+n)/2*Q), mx=l=>A*l*Q, my=l=>A*Math.log(Math.tan(Math.PI/4+l*Q/2)), x0=Math.floor(mx(w)/px)*px, y1=Math.ceil(my(n)/px)*px;
