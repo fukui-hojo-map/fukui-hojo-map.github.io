@@ -2938,12 +2938,20 @@ const DEV_KEY=(()=>{ const q=new URLSearchParams(location.search).get('dev');
   if(q&&q!=='off'){ const u=new URL(location.href); u.searchParams.delete('dev'); history.replaceState(null,'',u.pathname+u.search+u.hash); }   // 鍵をアドレス欄に残さない
   return (window.SW&&SW.dev==='off')?'':v; })();
 const DEV=!!DEV_KEY;
-if(DEV) window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); window.__bip=e; });   // 「ホーム画面に追加」ボタン（priv.js のマイ圃場）が使う。鍵のある端末だけ
+window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); window.__bip=e; });   // 「ホーム画面に追加」ボタン（priv.js のマイ圃場）が使う。2026-12-19 からマイ圃場はだれでも使えるので、どの端末でも
 // ホーム画面に追加したアプリは、端末の保存がブラウザと別なので、鍵をもう一度入れる欄を出す（鍵のない端末が、ホーム画面から開いたときだけ。鍵が合わなかったときにも出す）
 function keyBox(msg){ if(document.getElementById('keyBox')) return; const h=document.getElementById('modeHead'); if(!h) return; const b=document.createElement('div'); b.id='keyBox'; b.style.cssText='margin:0 0 10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:14px';
-  b.innerHTML=`<div>${msg||'鍵をお持ちの方は、ここに入れてください（英数字）'}</div><div style="display:flex;gap:6px;margin-top:6px"><input id="keyIn" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:0;font-size:16px;padding:7px 8px;border:1px solid var(--line);border-radius:6px"><button class="btn" id="keyGo" type="button">開く</button></div>`;
-  h.parentNode.insertBefore(b,h); document.getElementById('keyGo').onclick=()=>{ const k=document.getElementById('keyIn').value.trim(); if(k.length<12){ alert('鍵は12文字以上です。もう一度確かめてください'); return; } try{ localStorage.setItem('devkey',k); }catch(e){} location.reload(); }; }
+  const row=`<div style="display:flex;gap:6px;margin-top:6px"><input id="keyIn" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:0;font-size:16px;padding:7px 8px;border:1px solid var(--line);border-radius:6px"><button class="btn" id="keyGo" type="button">開く</button></div>`;
+  b.innerHTML=msg?`<div>${msg}</div>${row}`:`<button type="button" id="keyShow" style="border:0;background:none;padding:0;font:inherit;font-size:13px;color:#555;text-decoration:underline;cursor:pointer">鍵をお持ちの方</button><div id="keyRow" hidden><div style="margin-top:6px">鍵を、ここに入れてください（英数字）</div>${row}</div>`;   /* マイ圃場はだれでも使えるので（2026-12-19）、ふだんは小さな文字だけ */
+  if(!msg) b.style.padding='4px 10px';
+  h.parentNode.insertBefore(b,h); { const ks=document.getElementById('keyShow'); if(ks) ks.onclick=()=>{ document.getElementById('keyRow').hidden=false; ks.remove(); b.style.padding='8px 10px'; }; }
+  document.getElementById('keyGo').onclick=()=>{ const k=document.getElementById('keyIn').value.trim(); if(k.length<12){ alert('鍵は12文字以上です。もう一度確かめてください'); return; } try{ localStorage.setItem('devkey',k); }catch(e){} location.reload(); }; }
 if(!DEV&&(()=>{ try{ return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true; }catch(e){ return false; } })()) keyBox();
+// 鍵のない端末（2026-12-19 利用者「マイ圃場や調査という項目が、鍵を持っている人しか見れないので、全員に解放にして」）: 地図が出たあとで、
+//   Worker の鍵なしの版（マイ圃場・調査・作付計画・生育予測・追肥マップ・AR。追肥の判定の式は入っていない）を読み込む。地図の出る速さは、今までと同じ。鍵が合わなかった端末も、この版を読む
+let openLoaded=false;
+function loadOpen(){ if(openLoaded) return; openLoaded=true; window.FHM_OPEN=true; const sc=document.createElement('script'); sc.src=PRIV_URL;
+  sc.onerror=()=>{ openLoaded=false; setStatus('マイ圃場を読み込めませんでした（ネットにつながっているか確かめてください）'); }; document.head.appendChild(sc); }
 function loadPriv(){ return new Promise(res=>{ if(!DEV) return res(false); if(window.BOOT) BOOT.stage(3,14,'',''); const sc=document.createElement('script'); sc.src=PRIV_URL+'?k='+encodeURIComponent(DEV_KEY);
   sc.onload=()=>res(true); sc.onerror=()=>{ setStatus('開発者の機能を読み込めませんでした（鍵を確かめてください）'); keyBox('鍵が合わないようです。もう一度入れてください'); res(false); }; document.head.appendChild(sc); }); }
 const SHOW_RANK=DEV;
@@ -4453,7 +4461,7 @@ async function arEnd(why){   // why: 'nav'（戻るボタンで履歴がもう�
 let AR_HELP=null, AR_TITLE='ARで見る', AR_FIX=()=>null, AR_WIZ=null;   // AR_FIX: 色を決めてしまう（選ぶ欄を出さない）。AR_WIZ: 角を選ぶ画面を、決めることを順に出す画面にする {on(), html(P,pid), bind(el), ready(), sync()}
 //   // AR_HELP: 使い方の小窓（開発者の機能が入れる）。あれば角を選ぶ画面に「使い方」ボタンを出す
 window.addEventListener('popstate',e=>{ const st=e.state||{}; if(ar.on&&!st.ar) arEnd('nav'); if(arP.on&&!st.arPrep&&!st.ar) arPrepClose(true); });   // 戻るボタン: AR → 角を選ぶ画面 → 地図
-loadPriv().then(boot);
+loadPriv().then(async ok=>{ try{ await boot(ok); }finally{ if(!ok) loadOpen(); } });   // 鍵のない端末・鍵が合わなかった端末は、地図が出たあとで、だれでも使える版を読む
 </script>
 </body>
 </html>
